@@ -4,7 +4,7 @@ spring:
 
   # DB 설정
   datasource:
-    url: jdbc:mysql://localhost:3306/aistudy?serverTimezone=UTC&useSSL=false&characterEncoding=UTF-8
+    url: jdbc:mysql://localhost:3306/aistudy?allowPublicKeyRetrieval=true&serverTimezone=UTC&useSSL=false&characterEncoding=UTF-8
     username: root
     password: 1234
     driver-class-name: com.mysql.cj.jdbc.Driver
@@ -35,12 +35,15 @@ spring:
       base-url: http://localhost:11434  # Ollama 서버
       chat:
         options:
-          model: gemma2:2b            # 또는 gemma2:9b, qwen2.5:7b
-          temperature: 0.7
-          num-predict: 512            # ✅ 토큰 제한 (빠르게)
-          num-gpu: 99                 # ✅ 모든 GPU 레이어 사용
+          model: deepseek-r1:8b       # 또는 gemma2:9b, qwen2.5:7b
+          # 생성 품질 & 속도
+          temperature: 0.6            # 약간 낮춰서 헛말/헛생각 줄이기
           top-k: 40
           top-p: 0.9
+
+          # 길이 관련
+          num-predict: 2048           # ❗ 512 → 2048 정도로 넉넉하게 (자주 자르는 느낌이면 4096도 고려)
+          # 반복 제어
           repeat-penalty: 1.1
       embedding:
         options:

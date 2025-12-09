@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -89,10 +90,18 @@ public class AiService {
 
         // 요청 및 응답
         return chatModel.stream(prompt)
-                .mapNotNull(response -> {
-                    String token = response.getResult().getOutput().getText();
+                .map(response -> response.getResult().getOutput().getText())
+                .filter(token -> token != null && !token.isBlank())   // ← 공백/빈 토큰 제거
+                .buffer(5)        // 처음 N개 모았다가
+                .flatMapIterable(list -> {   // 한 번에 문자열로 합쳐서 방출
+                    String merged = list.stream()
+                            .filter(s -> !s.isBlank())
+                            .collect(Collectors.joining());
+                    return merged.isEmpty() ? List.of() : List.of(merged);
+                })
+                .doOnNext(token -> {
                     responseBuffer.append(token);
-                    return token;
+                    log.info("토큰: {}", token);
                 })
                 .doOnComplete(() -> {
 
