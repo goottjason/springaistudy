@@ -1,10 +1,12 @@
 package dev.jason.springaistudy.controller;
 
+import dev.jason.springaistudy.dto.EsgRatingProviderResponseDTO;
 import dev.jason.springaistudy.entity.ChatEntity;
 import dev.jason.springaistudy.service.AiService;
-import dev.jason.springaistudy.service.ChatService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Flux;
@@ -17,29 +19,25 @@ import java.util.Map;
 @Slf4j
 public class AiController {
     private final AiService aiService;
-    private final ChatService chatService;
+    private final ChatModel chatModel;
 
-    /**
-     * 일반 생성 (동기)
-     * POST /api/generate
-     * Body: { "prompt": "ESG가 뭐야?" }
-     */
-    @PostMapping("/api/generate")
+
+
+    // --------------------------------------------------------------------------
+    @PostMapping("/api/generate-esg-rating-provider-list")
     @ResponseBody
-    public Map<String, String> generate(@RequestBody Map<String, String> request) {
-        log.info("일반 생성 요청: {}", request);
+    public EsgRatingProviderResponseDTO generateEsgRatingProviderList(
+            @RequestBody Map<String, String> request // 클라이언트가 JSON 형태로 요청
+    ) {
+        log.info("요청: {}", request);
 
-        // ✅ 여러 필드명 지원 + null 체크
-        String prompt = request.getOrDefault("prompt",
-                request.getOrDefault("message",
-                        request.getOrDefault("text", "")));
+        // 요청에 대한 여러 필드명 지원 + null 체크
+        String prompt = request.getOrDefault(
+                "prompt", request.getOrDefault(
+                        "message", request.getOrDefault(
+                                "text", "")));
 
-        if (prompt == null || prompt.isBlank()) {
-            return Map.of("error", "prompt가 비어있습니다");
-        }
-
-        String response = aiService.generate(prompt);
-        return Map.of("response", response);
+        return aiService.generateEsgRatingProviderList(prompt);
     }
 
     /**
@@ -52,7 +50,9 @@ public class AiController {
             produces = MediaType.TEXT_EVENT_STREAM_VALUE + ";charset=UTF-8"  // ✅ UTF-8 명시
     )
     @ResponseBody
-    public Flux<String> generateStream(@RequestBody Map<String, String> request) {
+    public Flux<String> generateStream(
+            @RequestBody Map<String, String> request
+    ) {
         log.info("스트리밍 생성 요청 전체: {}", request);
 
         // ✅ 여러 필드명 지원 + null 체크
@@ -123,6 +123,6 @@ public class AiController {
     @ResponseBody
     @PostMapping("/chat/history/{userid}")
     public List<ChatEntity> getChatHistory(@PathVariable("userid") String userId) {
-        return chatService.readAllChats(userId);
+        return aiService.readAllChats(userId);
     }
 }

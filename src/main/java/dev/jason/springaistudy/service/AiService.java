@@ -1,9 +1,11 @@
 package dev.jason.springaistudy.service;
 
+import dev.jason.springaistudy.dto.EsgRatingProviderResponseDTO;
 import dev.jason.springaistudy.entity.ChatEntity;
 import dev.jason.springaistudy.repository.ChatRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.memory.ChatMemoryRepository;
 import org.springframework.ai.chat.memory.MessageWindowChatMemory;
@@ -18,6 +20,7 @@ import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.embedding.EmbeddingRequest;
 import org.springframework.ai.embedding.EmbeddingResponse;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
 
 import java.util.List;
@@ -31,25 +34,29 @@ public class AiService {
     private final EmbeddingModel embeddingModel;
     private final ChatMemoryRepository chatMemoryRepository;
     private final ChatRepository chatRepository;
+    private final ChatClient chatClient;
 
     /**
      * 일반 생성 (동기)
      */
-    public String generate(String text) {
+    public EsgRatingProviderResponseDTO generateEsgRatingProviderList(String text) {
         log.info("AI generate 요청: {}", text);
 
-        SystemMessage systemMessage = new SystemMessage(
-                "당신은 친절한 ESG 전문 AI 어시스턴트입니다. " +
-                        "답변은 간결하고 읽기 쉽게 작성하세요."
-        );
+
+        SystemMessage systemMessage = new SystemMessage("");
         UserMessage userMessage = new UserMessage(text);
+        AssistantMessage assistantMessage = new AssistantMessage("");
 
-        Prompt prompt = new Prompt(List.of(systemMessage, userMessage));
-        ChatResponse response = chatModel.call(prompt);
-        String result = response.getResult().getOutput().getText();
+        // 옵션 (application.yaml은 무시되는건가?)
 
-        log.debug("AI 응답: {}", result);
-        return result;
+        // 프롬프트
+        Prompt prompt = new Prompt(List.of(systemMessage, userMessage, assistantMessage));
+
+        // 요청 및 응답
+        return chatClient.prompt(prompt)
+                .call()
+                .entity(EsgRatingProviderResponseDTO.class);
+
     }
 
     /**
@@ -89,8 +96,13 @@ public class AiService {
         StringBuilder responseBuffer = new StringBuilder();
 
         // 요청 및 응답
-        return chatModel.stream(prompt)
-                .map(response -> response.getResult().getOutput().getText())
+        return chatClient.prompt(prompt)
+                .stream()
+                .content()
+                .map(token -> {
+                    responseBuffer.append(token);
+                    return token;
+                })
                 .filter(token -> token != null && !token.isBlank())   // ← 공백/빈 토큰 제거
                 .buffer(5)        // 처음 N개 모았다가
                 .flatMapIterable(list -> {   // 한 번에 문자열로 합쳐서 방출
@@ -117,6 +129,34 @@ public class AiService {
                     chatRepository.saveAll(List.of(chatUserEntity, chatAssistantEntity));
 
                 });
+        /*return chatModel.stream(prompt)
+                .map(response -> response.getResult().getOutput().getText())
+                .filter(token -> token != null && !token.isBlank())   // ← 공백/빈 토큰 제거
+                .buffer(5)        // 처음 N개 모았다가
+                .flatMapIterable(list -> {   // 한 번에 문자열로 합쳐서 방출
+                    String merged = list.stream()
+                            .filter(s -> !s.isBlank())
+                            .collect(Collectors.joining());
+                    return merged.isEmpty() ? List.of() : List.of(merged);
+                })
+                .doOnNext(token -> {
+                    responseBuffer.append(token);
+                    log.info("토큰: {}", token);
+                })
+                .doOnComplete(() -> {
+
+                    chatMemory.add(userId, new AssistantMessage(responseBuffer.toString()));
+                    chatMemoryRepository.saveAll(userId, chatMemory.get(userId));
+
+                    // 전체 대화 저장용
+                    ChatEntity chatAssistantEntity = new ChatEntity();
+                    chatAssistantEntity.setUserId(userId);
+                    chatAssistantEntity.setType(MessageType.ASSISTANT);
+                    chatAssistantEntity.setContent(responseBuffer.toString());
+
+                    chatRepository.saveAll(List.of(chatUserEntity, chatAssistantEntity));
+
+                });*/
     }
 
     /**
@@ -144,5 +184,10 @@ public class AiService {
      */
     public float[] generateEmbedding(String text) {
         return generateEmbedding(List.of(text)).get(0);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ChatEntity> readAllChats(String userId) {
+        return chatRepository.findByUserIdOrderByCreatedAtAsc(userId);
     }
 }
